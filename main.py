@@ -1,169 +1,277 @@
 """
-Напишите консольный терминал организатора турнира. Игроки встают в очередь. На
-матч уходят первые четыре человека. Иногда организатор ошибается и должен
-отменить сборку. Программа должна помнить, кому и в каком порядке вернуть
-места.
-
-Команды
-join ник — добавить игрока в конец очереди. Ник — одно слово. Reyna и reyna
-обозначают одного игрока. При выводе сохраняйте написание, с которым он
-записался. Игрок из очереди или последней отменяемой четверки не может
-записаться повторно.
-leave ник — удалить игрока из очереди, сохранив порядок остальных. Если его нет в
-очереди, сообщить об этом. Команда действует только на ожидающих.
-queue — вывести очередь с номерами от 1. Если очередь пуста, сообщить об этом.
-match — собрать первых четырех игроков и показать состав. Если игроков меньше,
-вывести, сколько не хватает. При отказе сохраняются и очередь, и возможность
-отменить предыдущий матч.
-cancel — вернуть последнюю успешно собранную четверку в начало очереди в
-исходном порядке. Каждый матч можно отменить один раз. Очередной успешный
-match означает, что предыдущий уже стартовал: отменить можно только новый.
-После его отмены более ранний матч остается начавшимся.
-exit — завершить программу. При неизвестной команде или пропущенном нике
-вывести подсказку и продолжить работу.
-
-Проверка перед сдачей
-Запишите A, B, C, D, E. Соберите матч, добавьте F и попробуйте собрать еще один
-матч. Программа должна сообщить, что не хватает двоих. Отмените матч. Теперь
-очередь: A, B, C, D, E, F. Повторный cancel сохраняет этот порядок.
-Проверьте также пустую очередь, повтор ника в другом регистре и два подряд
-успешных матча. Подготовьте собственный сценарий, который выявляет ошибку в
-порядке игроков.
-
-Для тех, кто закончит раньше
-Добавьте команду wait ник. Она показывает, в какую по счету четверку попадет
-игрок при текущем порядке и скольких людей не хватает для ее сборки. Проверьте
-места 4, 5 и 8, затем повторите расчет после отмены матча.
+Напиши на Python консольную симуляцию на поле 10 × 10. Каждая клетка может быть живой (#) или мёртвой (.). Начальную расстановку задай в коде. При запуске программа показывает поле и номер поколения. По нажатию Enter она переходит к следующему поколению, а по команде q завершает работу. Для реализации достаточно списков, циклов, условий и функций. ООП не требуется.
+У каждой клетки до восьми соседей, включая соседей по диагонали. Саму клетку при подсчёте пропускай, а всё за пределами поля считай мёртвым. Живая клетка выживает, если рядом с ней две или три живые клетки. При любом другом количестве она погибает. Мёртвая клетка оживает, если у неё ровно три живых соседа. Все клетки меняются одновременно: для каждого решения учитывай состояние поля в начале хода. Расчёт следующего поколения вынеси в функцию next_generation(field).
+Проверь программу на четырёх расстановках. Одинокая клетка должна исчезнуть за один ход. Квадрат из четырёх живых клеток должен оставаться неизменным. Три живые клетки, стоящие горизонтально в центре поля, за один ход должны выстроиться вертикально, а за второй: вернуться в исходное положение. И наконец, поставь три живые клетки буквой «Г» в левом верхнем углу: за один ход они должны достроиться до квадрата 2 × 2.
+Усложнение: научи программу самостоятельно определять, когда все клетки погибли, поле перестало меняться или расстановка начала повторяться. В последнем случае выведи длину цикла: количество ходов до повторения.
 """
 
-COMMANDS_TIP: str = """
-1. Добавить игрока
-2. Удалить игрока
-3. Показать очередь
-4. Собрать матч
-5. Отменить матч
-6. Показать ожидание
-0. Выход
+import time
+
+
+SIZE: int = 10
+EMPTY_CELL: str = " "
+
+INITIAL_CELLS: list[tuple[int, int]] = []
+
+PATTERNS_TIP: str = """
+- configs -
+
+still lifes
+1. Block
+2. Beehive
+3. Boat
+4. Tub
+
+oscillators:
+5. Blinker
+6. Toad
+7. Beacon
+
+spaceship:
+8. Glider
+
+methuselahs:
+9. R-pentomino
+10. Acorn
+11. Diehard
 """
 
-queue: list[str] = []
-last_match: list[str] = []
+MODE_TIP: str = """
+- mode -
+
+1. manual (Enter: next iter, q: stop)
+2. automatic (Ctrl+C - stop)
+"""
+
+# still lifes
+
+BLOCK: list[tuple[int, int]] = [
+    (4, 4), (4, 5),
+    (5, 4), (5, 5),
+]
+
+BEEHIVE: list[tuple[int, int]] = [
+    (2, 3), (2, 4),
+    (3, 2), (3, 5),
+    (4, 3), (4, 4),
+]
+
+BOAT: list[tuple[int, int]] = [
+    (3, 3), (3, 4),
+    (4, 3), (4, 5),
+    (5, 4),
+]
+
+TUB: list[tuple[int, int]] = [
+    (3, 4),
+    (4, 3), (4, 5),
+    (5, 4),
+]
+
+# oscillators
+
+BLINKER: list[tuple[int, int]] = [
+    (3, 4),
+    (4, 4),
+    (5, 4),
+]
+
+TOAD: list[tuple[int, int]] = [
+    (3, 4), (3, 5), (3, 6),
+    (4, 3), (4, 4), (4, 5),
+]
+
+BEACON: list[tuple[int, int]] = [
+    (3, 3), (3, 4),
+    (4, 3), (4, 4),
+    (5, 5), (5, 6),
+    (6, 5), (6, 6),
+]
+
+# spaceship
+
+GLIDER: list[tuple[int, int]] = [
+    (3, 4),
+    (4, 5),
+    (5, 3), (5, 4), (5, 5),
+]
+
+# methuselahs
+
+R_PENTOMINO: list[tuple[int, int]] = [
+    (3, 4), (3, 5),
+    (4, 3), (4, 4),
+    (5, 4),
+]
+
+ACORN: list[tuple[int, int]] = [
+    (2, 2),
+    (3, 4),
+    (4, 1), (4, 2),
+    (4, 5), (4, 6), (4, 7),
+]
+
+DIEHARD: list[tuple[int, int]] = [
+    (3, 7),
+    (4, 1), (4, 2),
+    (5, 2),
+    (5, 6), (5, 7), (5, 8),
+]
 
 
-def get_nickname() -> str:
-    nickname: str = input("Введите никнейм: ").strip()
+def select_pattern() -> list[tuple[int, int]]:
+    print(PATTERNS_TIP)
 
-    if not nickname or len(nickname.split()) != 1:
-        print("Никнейм должен состоять из одного слова")
-        
-        return ""
+    while True:
+        choice: str = input("chosen config: ").strip()
 
-    return nickname
-
-
-def join_queue() -> None:
-    nickname: str = get_nickname()
-
-    if not nickname:
-        return
-
-    for player in queue + last_match:
-        if player.lower() == nickname.lower():
-            print("Этот игрок уже зарегистрирован")
-            return
-
-    queue.append(nickname)
-    print(f"{nickname} добавлен в очередь")
+        match choice:
+            case "1": return BLOCK
+            case "2": return BEEHIVE
+            case "3": return BOAT
+            case "4": return TUB
+            case "5": return BLINKER
+            case "6": return TOAD
+            case "7": return BEACON
+            case "8": return GLIDER
+            case "9": return R_PENTOMINO
+            case "10": return ACORN
+            case "11": return DIEHARD
+            case _: print("choose existing config")
 
 
-def leave_queue() -> None:
-    nickname: str = get_nickname()
+def create_field(cells: list[tuple[int, int]]) -> list[list[str]]:
+    field: list[list[str]] = [[EMPTY_CELL for _ in range(SIZE)] for _ in range(SIZE)]
 
-    if not nickname:
-        return
+    for row, column in cells:
+        field[row][column] = "#"
 
-    for player in queue:
-        if player.lower() == nickname.lower():
-            queue.remove(player)
-            print(f"{player} удален из очереди")
-            return
-
-    print("Игрок не был найден в очереди")
+    return field
 
 
-def show_queue() -> None:
-    if not queue:
-        print("Очередь пуста")
-        return
+def count_neighbors(field: list[list[str]], row: int, column: int) -> int:
+    count: int = 0
 
-    for index, player in enumerate(queue, start=1):
-        print(f"{index}: {player}")
+    for row_offset in range(-1, 2):
+        for column_offset in range(-1, 2):
+            if row_offset == 0 and column_offset == 0:
+                continue
 
+            neighbor_row: int = row + row_offset
+            neighbor_column: int = column + column_offset
 
-def make_match() -> None:
-    global last_match
+            if 0 <= neighbor_row < SIZE and 0 <= neighbor_column < SIZE:
+                if field[neighbor_row][neighbor_column] == "#":
+                    count += 1
 
-    if len(queue) < 4:
-        print(f"Игроков не хватает: {4 - len(queue)}")
-        return
-
-    last_match = []
-
-    for _ in range(4):
-        last_match.append(queue.pop(0))
-
-    print("Состав матча:")
-
-    for index, player in enumerate(last_match, start=1):
-        print(f"{index}: {player}")
+    return count
 
 
-def cancel_match() -> None:
-    if not last_match:
-        print("Нет матча, который можно отменить")
-        return
+def next_generation(field: list[list[str]]) -> list[list[str]]:
+    new_field: list[list[str]] = [[EMPTY_CELL for _ in range(SIZE)] for _ in range(SIZE)]
 
-    queue[0:0] = last_match
-    last_match.clear()
+    for row in range(SIZE):
+        for column in range(SIZE):
+            neighbors: int = count_neighbors(field, row, column)
 
-    print("Матч отменен; Игроки возвращены в очередь")
+            if field[row][column] == "#":
+                if neighbors in (2, 3):
+                    new_field[row][column] = "#"
+            elif neighbors == 3:
+                new_field[row][column] = "#"
+
+    return new_field
 
 
-def show_wait() -> None:
-    nickname: str = get_nickname()
+def print_field(field: list[list[str]], generation: int) -> None:
+    print(f"\ngen #{generation}")
 
-    if not nickname:
-        return
+    for row in field:
+        print(EMPTY_CELL.join(row))
 
-    for index, player in enumerate(queue):
-        if player.lower() == nickname.lower():
-            match_number: int = index // 4 + 1
-            missing: int = max(0, match_number * 4 - len(queue))
 
-            print(f"Игрок: {player}")
-            print(f"Номер матча: {match_number}")
-            print(f"Отсутствует: {missing}")
-            return
+def has_living_cells(field: list[list[str]]) -> bool:
+    return any("#" in row for row in field)
 
-    print("Игрок не был найден в очереди")
+
+def get_field_state(field: list[list[str]]) -> tuple[str, ...]:
+    return tuple("".join(row) for row in field)
 
 
 def main() -> None:
-    while True:
-        print(COMMANDS_TIP)
-        command: str = input("Введите номер команды: ").strip()
+    global INITIAL_CELLS
 
-        match command:
-            case "1": join_queue()
-            case "2": leave_queue()
-            case "3": show_queue()
-            case "4": make_match()
-            case "5": cancel_match()
-            case "6": show_wait()
-            case "0":
-                print("Выход")
+    INITIAL_CELLS = select_pattern()
+    field: list[list[str]] = create_field(INITIAL_CELLS)
+
+    print(MODE_TIP)
+    mode: str = input("choose mode: ").strip()
+
+    update_interval: float = 0.0
+
+    if mode == "2":
+        update_interval = max(
+            float(input("choose upd interval (s): ")),
+            0.1
+        )
+    elif mode != "1":
+        print("unknown mode")
+        return
+
+    generation: int = 0
+    cycle_reported: bool = False
+
+    seen: dict[tuple[str, ...], int] = {
+        get_field_state(field): generation
+    }
+
+    print_field(field, generation)
+
+    try:
+        while True:
+            if mode == "1":
+                command: str = input(
+                    "\nEnter: next iter; q: stop "
+                ).strip().lower()
+
+                if command == "q":
+                    break
+
+                if command:
+                    print("command doesn't exist")
+                    continue
+
+            else:
+                time.sleep(update_interval)
+
+            previous_state: tuple[str, ...] = get_field_state(field)
+
+            field = next_generation(field)
+            generation += 1
+
+            print_field(field, generation)
+
+            current_state: tuple[str, ...] = get_field_state(field)
+
+            if not has_living_cells(field):
+                print("all cells died")
                 break
-            case _: print("Команды не существует (введите число 0 - 6)")
+
+            if not cycle_reported:
+                if current_state == previous_state:
+                    print("field stopped changing")
+                    cycle_reported = True
+
+                elif current_state in seen:
+                    cycle_length: int = generation - seen[current_state]
+                    print(f"field layout repeated; cycle length: {cycle_length}")
+                    cycle_reported = True
+
+            if current_state not in seen:
+                seen[current_state] = generation
+
+    except KeyboardInterrupt:
+        print("\nSIGTERM recieved (simulation stopped // Ctrl+C)")
 
 
 if __name__ == "__main__":
