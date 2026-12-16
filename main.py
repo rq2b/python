@@ -1,277 +1,292 @@
 """
-Напиши на Python консольную симуляцию на поле 10 × 10. Каждая клетка может быть живой (#) или мёртвой (.). Начальную расстановку задай в коде. При запуске программа показывает поле и номер поколения. По нажатию Enter она переходит к следующему поколению, а по команде q завершает работу. Для реализации достаточно списков, циклов, условий и функций. ООП не требуется.
-У каждой клетки до восьми соседей, включая соседей по диагонали. Саму клетку при подсчёте пропускай, а всё за пределами поля считай мёртвым. Живая клетка выживает, если рядом с ней две или три живые клетки. При любом другом количестве она погибает. Мёртвая клетка оживает, если у неё ровно три живых соседа. Все клетки меняются одновременно: для каждого решения учитывай состояние поля в начале хода. Расчёт следующего поколения вынеси в функцию next_generation(field).
-Проверь программу на четырёх расстановках. Одинокая клетка должна исчезнуть за один ход. Квадрат из четырёх живых клеток должен оставаться неизменным. Три живые клетки, стоящие горизонтально в центре поля, за один ход должны выстроиться вертикально, а за второй: вернуться в исходное положение. И наконец, поставь три живые клетки буквой «Г» в левом верхнем углу: за один ход они должны достроиться до квадрата 2 × 2.
-Усложнение: научи программу самостоятельно определять, когда все клетки погибли, поле перестало меняться или расстановка начала повторяться. В последнем случае выведи длину цикла: количество ходов до повторения.
+Создайте консольную программу на Python. Два героя покупают вещи в общей
+лавке, продают их и передают друг другу. Используйте словари, списки и
+функции. Структуру данных и способ ввода команд выберите сами. Все операции
+выполняются в течение одного запуска
+
+У Миры и Яна по 100 монет и пустые инвентари. В лавке 5 зелий по 20 монет, 3
+руны по 60 и 2 кристалла по 40. В любой момент можно посмотреть баланс и
+вещи каждого героя, цены, остатки лавки и историю операций.
+
+Правила торговли
+1. При покупке герой платит полную стоимость, запас лавки уменьшается.
+Повторная покупка увеличивает количество уже имеющегося предмета. При
+продаже лавка возвращает половину цены каждой единицы и пополняет запас.
+Бюджет лавки не ограничен.
+2. Передача между разными героями бесплатна. Переданные вещи исчезают у
+отправителя и появляются у получателя. Убирайте из инвентаря позиции с
+нулевым остатком.
+3. Количество — положительное целое число. Если участник или товар
+неизвестен, денег или вещей мало, ввод некорректен либо герой передаёт вещь
+себе, объясните отказ. Сохраните все данные в прежнем состоянии. В историю
+попадают только успешные операции с участниками, товаром, количеством и
+суммой сделки.
 """
 
-import time
 
+HEROES: dict[str, dict] = {
+    "Мира": {
+        "balance": 100,
+        "inventory": {}
+    },
+    "Ян": {
+        "balance": 100,
+        "inventory": {}
+    }
+}
 
-SIZE: int = 10
-EMPTY_CELL: str = " "
+SHOP: dict[str, dict] = {
+    "Зелье": {
+        "price": 20,
+        "stock": 5
+    },
+    "Руна": {
+        "price": 60,
+        "stock": 3
+    },
+    "Кристалл": {
+        "price": 40,
+        "stock": 2
+    }
+}
 
-INITIAL_CELLS: list[tuple[int, int]] = []
+HISTORY: list[dict] = []
 
-PATTERNS_TIP: str = """
-- configs -
+COMMANDS_TIP: str = """
+=== ЛАВКА ===
 
-still lifes
-1. Block
-2. Beehive
-3. Boat
-4. Tub
-
-oscillators:
-5. Blinker
-6. Toad
-7. Beacon
-
-spaceship:
-8. Glider
-
-methuselahs:
-9. R-pentomino
-10. Acorn
-11. Diehard
+1. Купить предмет
+2. Продать предмет
+3. Передать предмет
+4. Посмотреть состояние
+5. Посмотреть историю
+6. Выход
 """
 
-MODE_TIP: str = """
-- mode -
 
-1. manual (Enter: next iter, q: stop)
-2. automatic (Ctrl+C - stop)
-"""
+def get_hero(name: str) -> str | None:
+    for hero in HEROES:
+        if hero.lower() == name.lower():
+            return hero
 
-# still lifes
-
-BLOCK: list[tuple[int, int]] = [
-    (4, 4), (4, 5),
-    (5, 4), (5, 5),
-]
-
-BEEHIVE: list[tuple[int, int]] = [
-    (2, 3), (2, 4),
-    (3, 2), (3, 5),
-    (4, 3), (4, 4),
-]
-
-BOAT: list[tuple[int, int]] = [
-    (3, 3), (3, 4),
-    (4, 3), (4, 5),
-    (5, 4),
-]
-
-TUB: list[tuple[int, int]] = [
-    (3, 4),
-    (4, 3), (4, 5),
-    (5, 4),
-]
-
-# oscillators
-
-BLINKER: list[tuple[int, int]] = [
-    (3, 4),
-    (4, 4),
-    (5, 4),
-]
-
-TOAD: list[tuple[int, int]] = [
-    (3, 4), (3, 5), (3, 6),
-    (4, 3), (4, 4), (4, 5),
-]
-
-BEACON: list[tuple[int, int]] = [
-    (3, 3), (3, 4),
-    (4, 3), (4, 4),
-    (5, 5), (5, 6),
-    (6, 5), (6, 6),
-]
-
-# spaceship
-
-GLIDER: list[tuple[int, int]] = [
-    (3, 4),
-    (4, 5),
-    (5, 3), (5, 4), (5, 5),
-]
-
-# methuselahs
-
-R_PENTOMINO: list[tuple[int, int]] = [
-    (3, 4), (3, 5),
-    (4, 3), (4, 4),
-    (5, 4),
-]
-
-ACORN: list[tuple[int, int]] = [
-    (2, 2),
-    (3, 4),
-    (4, 1), (4, 2),
-    (4, 5), (4, 6), (4, 7),
-]
-
-DIEHARD: list[tuple[int, int]] = [
-    (3, 7),
-    (4, 1), (4, 2),
-    (5, 2),
-    (5, 6), (5, 7), (5, 8),
-]
+    return None
 
 
-def select_pattern() -> list[tuple[int, int]]:
-    print(PATTERNS_TIP)
+def get_item(name: str) -> str | None:
+    for item in SHOP:
+        if item.lower() == name.lower():
+            return item
 
-    while True:
-        choice: str = input("chosen config: ").strip()
-
-        match choice:
-            case "1": return BLOCK
-            case "2": return BEEHIVE
-            case "3": return BOAT
-            case "4": return TUB
-            case "5": return BLINKER
-            case "6": return TOAD
-            case "7": return BEACON
-            case "8": return GLIDER
-            case "9": return R_PENTOMINO
-            case "10": return ACORN
-            case "11": return DIEHARD
-            case _: print("choose existing config")
+    return None
 
 
-def create_field(cells: list[tuple[int, int]]) -> list[list[str]]:
-    field: list[list[str]] = [[EMPTY_CELL for _ in range(SIZE)] for _ in range(SIZE)]
+def get_quantity() -> int | None:
+    try:
+        quantity: int = int(input("Количество: "))
 
-    for row, column in cells:
-        field[row][column] = "#"
+        if quantity <= 0:
+            print("Количество должно быть положительным")
+            return None
 
-    return field
+        return quantity
 
-
-def count_neighbors(field: list[list[str]], row: int, column: int) -> int:
-    count: int = 0
-
-    for row_offset in range(-1, 2):
-        for column_offset in range(-1, 2):
-            if row_offset == 0 and column_offset == 0:
-                continue
-
-            neighbor_row: int = row + row_offset
-            neighbor_column: int = column + column_offset
-
-            if 0 <= neighbor_row < SIZE and 0 <= neighbor_column < SIZE:
-                if field[neighbor_row][neighbor_column] == "#":
-                    count += 1
-
-    return count
+    except ValueError:
+        print("Некорректное количество")
+        return None
 
 
-def next_generation(field: list[list[str]]) -> list[list[str]]:
-    new_field: list[list[str]] = [[EMPTY_CELL for _ in range(SIZE)] for _ in range(SIZE)]
+def buy_item() -> None:
+    hero: str | None = get_hero(input("Покупатель: ").strip())
+    item: str | None = get_item(input("Предмет: ").strip())
 
-    for row in range(SIZE):
-        for column in range(SIZE):
-            neighbors: int = count_neighbors(field, row, column)
+    if hero is None:
+        print("Неизвестный участник")
+        return
 
-            if field[row][column] == "#":
-                if neighbors in (2, 3):
-                    new_field[row][column] = "#"
-            elif neighbors == 3:
-                new_field[row][column] = "#"
+    if item is None:
+        print("Неизвестный предмет")
+        return
 
-    return new_field
+    quantity: int | None = get_quantity()
+
+    if quantity is None:
+        return
+
+    price: int = SHOP[item]["price"]
+    total: int = price * quantity
+
+    if SHOP[item]["stock"] < quantity:
+        print("В лавке недостаточно предметов")
+        return
+
+    if HEROES[hero]["balance"] < total:
+        print("Недостаточно монет")
+        return
+
+    HEROES[hero]["balance"] -= total
+    SHOP[item]["stock"] -= quantity
+
+    inventory: dict[str, int] = HEROES[hero]["inventory"]
+    inventory[item] = inventory.get(item, 0) + quantity
+
+    HISTORY.append({
+        "operation": "Покупка",
+        "from": hero,
+        "to": "Лавка",
+        "item": item,
+        "quantity": quantity,
+        "amount": total
+    })
+
+    print(f"{hero} купил: {item} x{quantity} за {total} монет")
 
 
-def print_field(field: list[list[str]], generation: int) -> None:
-    print(f"\ngen #{generation}")
+def sell_item() -> None:
+    hero: str | None = get_hero(input("Продавец: ").strip())
+    item: str | None = get_item(input("Предмет: ").strip())
 
-    for row in field:
-        print(EMPTY_CELL.join(row))
+    if hero is None:
+        print("Неизвестный участник")
+        return
+
+    if item is None:
+        print("Неизвестный предмет")
+        return
+
+    quantity: int | None = get_quantity()
+
+    if quantity is None:
+        return
+
+    inventory: dict[str, int] = HEROES[hero]["inventory"]
+
+    if inventory.get(item, 0) < quantity:
+        print("Недостаточно предметов")
+        return
+
+    total: int = SHOP[item]["price"] // 2 * quantity
+
+    inventory[item] -= quantity
+
+    if inventory[item] == 0:
+        del inventory[item]
+
+    HEROES[hero]["balance"] += total
+    SHOP[item]["stock"] += quantity
+
+    HISTORY.append({
+        "operation": "Продажа",
+        "from": hero,
+        "to": "Лавка",
+        "item": item,
+        "quantity": quantity,
+        "amount": total
+    })
+
+    print(f"{hero} продал: {item} x{quantity} за {total} монет")
 
 
-def has_living_cells(field: list[list[str]]) -> bool:
-    return any("#" in row for row in field)
+def transfer_item() -> None:
+    sender: str | None = get_hero(input("Отправитель: ").strip())
+    receiver: str | None = get_hero(input("Получатель: ").strip())
+    item: str | None = get_item(input("Предмет: ").strip())
+
+    if sender is None or receiver is None:
+        print("Неизвестный участник")
+        return
+
+    if sender == receiver:
+        print("Нельзя передать предмет самому себе")
+        return
+
+    if item is None:
+        print("Неизвестный предмет")
+        return
+
+    quantity: int | None = get_quantity()
+
+    if quantity is None:
+        return
+
+    sender_inventory: dict[str, int] = HEROES[sender]["inventory"]
+
+    if sender_inventory.get(item, 0) < quantity:
+        print("Недостаточно предметов")
+        return
+
+    receiver_inventory: dict[str, int] = HEROES[receiver]["inventory"]
+
+    sender_inventory[item] -= quantity
+
+    if sender_inventory[item] == 0:
+        del sender_inventory[item]
+
+    receiver_inventory[item] = receiver_inventory.get(item, 0) + quantity
+
+    HISTORY.append({
+        "operation": "Передача",
+        "from": sender,
+        "to": receiver,
+        "item": item,
+        "quantity": quantity,
+        "amount": 0
+    })
+
+    print(f"{sender} передал {receiver}: {item} x{quantity}")
 
 
-def get_field_state(field: list[list[str]]) -> tuple[str, ...]:
-    return tuple("".join(row) for row in field)
+def show_state() -> None:
+    print("\n=== СОСТОЯНИЕ ГЕРОЕВ ===")
+
+    for hero, data in HEROES.items():
+        print(f"\n{hero}")
+        print(f"Баланс: {data['balance']} монет")
+        print("Инвентарь:")
+
+        if data["inventory"]:
+            for item, quantity in data["inventory"].items():
+                print(f"  {item}: {quantity}")
+        else:
+            print("  Пусто")
+
+    print("\n=== ЛАВКА ===")
+
+    for item, data in SHOP.items():
+        print(
+            f"{item}: цена {data['price']}, "
+            f"остаток {data['stock']}"
+        )
+
+
+def show_history() -> None:
+    print("\n=== ИСТОРИЯ ОПЕРАЦИЙ ===")
+
+    if not HISTORY:
+        print("Операций пока нет")
+        return
+
+    for index, operation in enumerate(HISTORY, start=1):
+        print(
+            f"{index}. {operation['operation']}: "
+            f"{operation['from']} -> {operation['to']}, "
+            f"{operation['item']} x{operation['quantity']}, "
+            f"{operation['amount']} монет"
+        )
 
 
 def main() -> None:
-    global INITIAL_CELLS
+    while True:
+        print(COMMANDS_TIP)
+        choice: str = input("Команда: ").strip()
 
-    INITIAL_CELLS = select_pattern()
-    field: list[list[str]] = create_field(INITIAL_CELLS)
-
-    print(MODE_TIP)
-    mode: str = input("choose mode: ").strip()
-
-    update_interval: float = 0.0
-
-    if mode == "2":
-        update_interval = max(
-            float(input("choose upd interval (s): ")),
-            0.1
-        )
-    elif mode != "1":
-        print("unknown mode")
-        return
-
-    generation: int = 0
-    cycle_reported: bool = False
-
-    seen: dict[tuple[str, ...], int] = {
-        get_field_state(field): generation
-    }
-
-    print_field(field, generation)
-
-    try:
-        while True:
-            if mode == "1":
-                command: str = input(
-                    "\nEnter: next iter; q: stop "
-                ).strip().lower()
-
-                if command == "q":
-                    break
-
-                if command:
-                    print("command doesn't exist")
-                    continue
-
-            else:
-                time.sleep(update_interval)
-
-            previous_state: tuple[str, ...] = get_field_state(field)
-
-            field = next_generation(field)
-            generation += 1
-
-            print_field(field, generation)
-
-            current_state: tuple[str, ...] = get_field_state(field)
-
-            if not has_living_cells(field):
-                print("all cells died")
-                break
-
-            if not cycle_reported:
-                if current_state == previous_state:
-                    print("field stopped changing")
-                    cycle_reported = True
-
-                elif current_state in seen:
-                    cycle_length: int = generation - seen[current_state]
-                    print(f"field layout repeated; cycle length: {cycle_length}")
-                    cycle_reported = True
-
-            if current_state not in seen:
-                seen[current_state] = generation
-
-    except KeyboardInterrupt:
-        print("\nSIGTERM recieved (simulation stopped // Ctrl+C)")
+        match choice:
+            case "1": buy_item()
+            case "2": sell_item()
+            case "3": transfer_item()
+            case "4": show_state()
+            case "5": show_history()
+            case "6": break
+            case _: print("Неизвестная команда")
 
 
 if __name__ == "__main__":
